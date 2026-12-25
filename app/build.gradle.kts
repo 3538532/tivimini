@@ -10,7 +10,7 @@ android {
 
     defaultConfig {
         applicationId = "com.cjlhll.iptv"
-        minSdk = 24
+        minSdk = 23
         targetSdk = 36
         val verName = project.findProperty("APP_VERSION_NAME") as? String ?: "1.0"
         val verCode = (project.findProperty("APP_VERSION_CODE") as? String)?.toIntOrNull() ?: 1
@@ -48,7 +48,7 @@ android {
         }
     }
     compileOptions {
-        // 代码大量使用 java.time（API 26+），开启 desugaring 使其在 Android 7.x 上可用
+        // 代码大量使用 java.time（API 26+），开启 desugaring 使其在 Android 6.0 上可用
         isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
