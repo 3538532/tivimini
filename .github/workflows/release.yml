@@ -1,9 +1,10 @@
-name: Android Release
+name: Android Release (Fork Fix)
 
 on:
   push:
-    tags:
-      - 'v*'
+    branches:
+      - main
+  workflow_dispatch:
 
 jobs:
   build:
@@ -13,7 +14,7 @@ jobs:
 
     steps:
     - uses: actions/checkout@v4
-    
+
     - name: set up JDK 17
       uses: actions/setup-java@v4
       with:
@@ -25,16 +26,24 @@ jobs:
       run: chmod +x gradlew
 
     - name: Build with Gradle
-      run: ./gradlew assembleRelease -PAPP_VERSION_NAME="${{ github.ref_name }}" -PAPP_VERSION_CODE="${{ github.run_number }}"
+      run: ./gradlew assembleRelease -PAPP_VERSION_NAME="v1.0.35-fix1" -PAPP_VERSION_CODE=100036
 
     - name: Rename APK
-      run: cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/TiviMini-${{ github.ref_name }}.apk
+      run: cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/TiviMini-v1.0.35-fix1.apk
+
+    - name: Upload artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: TiviMini-fix1-${{ github.run_number }}
+        path: app/build/outputs/apk/release/TiviMini-v1.0.35-fix1.apk
 
     - name: Create Release
       uses: softprops/action-gh-release@v1
-      if: startsWith(github.ref, 'refs/tags/')
       with:
-        files: app/build/outputs/apk/release/TiviMini-${{ github.ref_name }}.apk
-        generate_release_notes: true
+        tag_name: v1.0.35-fix1-${{ github.run_number }}
+        name: v1.0.35-fix1 (desugar + TextureView)
+        files: app/build/outputs/apk/release/TiviMini-v1.0.35-fix1.apk
+        overwrite_files: true
+        generate_release_notes: false
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
