@@ -2,10 +2,8 @@ package com.cjlhll.iptv
 
 import android.content.Intent
 import android.graphics.Color
-import android.graphics.Matrix
 import android.os.Bundle
 import android.view.KeyEvent
-import android.view.TextureView
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.app.Activity
@@ -49,6 +47,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -309,7 +308,6 @@ fun VideoPlayerScreen(
     val channelSwitch = rememberChannelSwitchController()
     val playbackErrorEvents = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
     var videoFormat by remember { mutableStateOf<androidx.media3.common.Format?>(null) }
-    var textureVideoSize by remember { mutableStateOf(androidx.media3.common.VideoSize.UNKNOWN) }
     val scope = rememberCoroutineScope()
     var measuredLatencyByUrl by remember { mutableStateOf<Map<String, Int?>>(emptyMap()) }
     var probingUrls by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -454,7 +452,6 @@ fun VideoPlayerScreen(
 
                 override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
                     videoFormat = p.videoFormat
-                    textureVideoSize = videoSize
                 }
 
                 override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
@@ -999,22 +996,21 @@ fun VideoPlayerScreen(
             Box(modifier = Modifier.fillMaxSize()) {
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
-                    factory = { ctx ->
-                        TextureView(ctx).apply {
+                    factory = {
+                        PlayerView(it).apply {
+                            this.player = player
+                            useController = false
+                            setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+                            setKeepContentOnPlayerReset(true)
+                            setShutterBackgroundColor(Color.TRANSPARENT)
                             keepScreenOn = true
                             isFocusable = false
                             isFocusableInTouchMode = false
-                            addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-                                applyTextureFit(v as TextureView, textureVideoSize)
-                            }
+                            descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
                         }
                     },
-                    update = { view ->
-                        if (view.tag !== player) {
-                            view.tag = player
-                            player?.setVideoTextureView(view)
-                        }
-                        applyTextureFit(view, textureVideoSize)
+                    update = {
+                        it.player = player
                     }
                 )
 
@@ -1313,24 +1309,4 @@ private fun CatchupProgressBar(
             )
         }
     }
-}
-
-/**
- * TextureView 默认会把画面拉伸铺满整个 View；这里按视频宽高比做等比缩放（居中，留黑边），
- * 等价于原 PlayerView 默认的 RESIZE_MODE_FIT。
- */
-private fun applyTextureFit(view: TextureView, videoSize: androidx.media3.common.VideoSize) {
-    val vw = view.width
-    val vh = view.height
-    val matrix = Matrix()
-    if (vw > 0 && vh > 0 && videoSize.width > 0 && videoSize.height > 0) {
-        val videoRatio = videoSize.width.toFloat() / videoSize.height
-        val viewRatio = vw.toFloat() / vh
-        if (videoRatio > viewRatio) {
-            matrix.setScale(1f, viewRatio / videoRatio, vw / 2f, vh / 2f)
-        } else if (videoRatio < viewRatio) {
-            matrix.setScale(videoRatio / viewRatio, 1f, vw / 2f, vh / 2f)
-        }
-    }
-    view.setTransform(matrix)
 }
