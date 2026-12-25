@@ -23,23 +23,23 @@ jobs:
       run: chmod +x gradlew
 
     - name: Build with Gradle
-      run: ./gradlew assembleRelease -PAPP_VERSION_NAME="v1.0.35-fix2-sv" -PAPP_VERSION_CODE=100037
+      run: ./gradlew assembleRelease -PAPP_VERSION_NAME="v1.0.35-min23-sv" -PAPP_VERSION_CODE=100039
 
     - name: Rename APK
-      run: cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/TiviMini-v1.0.35-fix2-sv.apk
+      run: cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/TiviMini-v1.0.35-min23-sv.apk
 
     - name: Upload artifact
       uses: actions/upload-artifact@v4
       with:
-        name: TiviMini-fix2-sv-${{ github.run_number }}
-        path: app/build/outputs/apk/release/TiviMini-v1.0.35-fix2-sv.apk
+        name: TiviMini-min23-sv-${{ github.run_number }}
+        path: app/build/outputs/apk/release/TiviMini-v1.0.35-min23-sv.apk
 
     - name: Create Release
       uses: softprops/action-gh-release@v1
       with:
-        tag_name: v1.0.35-fix2-sv-${{ github.run_number }}
-        name: v1.0.35-fix2-sv (desugar only, SurfaceView)
-        files: app/build/outputs/apk/release/TiviMini-v1.0.35-fix2-sv.apk
+        tag_name: v1.0.35-min23-sv-${{ github.run_number }}
+        name: v1.0.35-min23-sv (Android 6.0 API 23, SurfaceView)
+        files: app/build/outputs/apk/release/TiviMini-v1.0.35-min23-sv.apk
         overwrite_files: true
         generate_release_notes: false
       env:
