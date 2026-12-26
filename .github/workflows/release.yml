@@ -1,6 +1,9 @@
 name: Android Release (Fork Fix)
 
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
 jobs:
@@ -23,23 +26,23 @@ jobs:
       run: chmod +x gradlew
 
     - name: Build with Gradle
-      run: ./gradlew assembleRelease -PAPP_VERSION_NAME="v1.0.35-fix3" -PAPP_VERSION_CODE=100040
+      run: ./gradlew assembleRelease -PAPP_VERSION_NAME="v1.0.35-fix4" -PAPP_VERSION_CODE=100041
 
     - name: Rename APK
-      run: cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/TiviMini-v1.0.35-fix3.apk
+      run: cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/TiviMini-v1.0.35-fix4.apk
 
     - name: Upload artifact
       uses: actions/upload-artifact@v4
       with:
-        name: TiviMini-fix3-${{ github.run_number }}
-        path: app/build/outputs/apk/release/TiviMini-v1.0.35-fix3.apk
+        name: TiviMini-fix4-${{ github.run_number }}
+        path: app/build/outputs/apk/release/TiviMini-v1.0.35-fix4.apk
 
     - name: Create Release
       uses: softprops/action-gh-release@v1
       with:
-        tag_name: v1.0.35-fix3-${{ github.run_number }}
-        name: v1.0.35-fix3 (OK opens channel list, TextureView)
-        files: app/build/outputs/apk/release/TiviMini-v1.0.35-fix3.apk
+        tag_name: v1.0.35-fix4-${{ github.run_number }}
+        name: v1.0.35-fix4 (4K tuning + diag overlay, TextureView)
+        files: app/build/outputs/apk/release/TiviMini-v1.0.35-fix4.apk
         overwrite_files: true
         generate_release_notes: false
       env:
