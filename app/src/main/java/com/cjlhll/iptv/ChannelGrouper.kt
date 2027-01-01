@@ -32,23 +32,26 @@ object ChannelGrouper {
     fun group(channels: List<Channel>): List<ChannelGroup> {
         if (channels.isEmpty()) return emptyList()
 
-        val keyToGroupIndex = HashMap<String, Int>()
+        // 合并作用域限定在同一解析后的分组内：不同 group-title 的频道
+        // 即使归一化 key 相同（例如「北京卫视」与「北京卫视4K」）也绝不合并。
+        val keyToGroupIndex = HashMap<Pair<String?, String>, Int>()
         val groupedMembers = mutableListOf<MutableList<Channel>>()
 
         for (channel in channels) {
+            val scope = resolveGroup(channel)
             val keys = mergeKeys(channel)
-            val existingIndex = keys.firstNotNullOfOrNull { keyToGroupIndex[it] }
+            val existingIndex = keys.firstNotNullOfOrNull { key -> keyToGroupIndex[scope to key] }
 
             if (existingIndex != null) {
                 groupedMembers[existingIndex].add(channel)
                 for (key in keys) {
-                    keyToGroupIndex[key] = existingIndex
+                    keyToGroupIndex[scope to key] = existingIndex
                 }
             } else {
                 val newIndex = groupedMembers.size
                 groupedMembers.add(mutableListOf(channel))
                 for (key in keys) {
-                    keyToGroupIndex[key] = newIndex
+                    keyToGroupIndex[scope to key] = newIndex
                 }
             }
         }
@@ -116,10 +119,15 @@ object ChannelGrouper {
 
         if (previousGroups != null && previousGroupIndex != null) {
             previousGroups.getOrNull(previousGroupIndex)?.let { oldGroup ->
-                groups.indexOfFirst { group ->
-                    group.key == oldGroup.key || group.displayTitle == oldGroup.displayTitle
-                }.takeIf { it >= 0 }?.let { matchedIndex ->
-                    return matchedIndex to groups[matchedIndex].defaultVariantIndex
+                // 不同分组内同名频道（如「北京卫视」与「北京卫视4K」）归一化后 key 相同，
+                // 先按 displayTitle 精确匹配，匹配不到再回退到 key。
+                val matchedIndex = groups.indexOfFirst { group ->
+                    group.displayTitle == oldGroup.displayTitle
+                }.takeIf { it >= 0 } ?: groups.indexOfFirst { group ->
+                    group.key == oldGroup.key
+                }.takeIf { it >= 0 }
+                matchedIndex?.let { matched ->
+                    return matched to groups[matched].defaultVariantIndex
                 }
             }
         }
@@ -165,13 +173,12 @@ object ChannelGrouper {
     }
 
     fun sortedDrawerGroups(channelGroups: List<ChannelGroup>): List<String> {
+        // 「全部」固定首位；其余分组按 M3U 中首次出现顺序排列（LinkedHashSet 保留插入顺序）
         val names = LinkedHashSet<String>()
         for (group in channelGroups) {
             names.add(displayGroupName(group))
         }
-        val ordered = groupSortOrder.filter { it in names }
-        val rest = names.filter { it !in groupSortOrder }.sorted()
-        return listOf("全部") + ordered + rest
+        return listOf("全部") + names
     }
 
     internal fun resolveGroup(channel: Channel): String? {
