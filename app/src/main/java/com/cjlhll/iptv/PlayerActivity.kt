@@ -515,6 +515,14 @@ fun VideoPlayerScreen(
 
     LaunchedEffect(drawerOpen) {
         onDrawerOpenChanged(drawerOpen)
+        // 打开选台抽屉时，若当前分组筛选不包含正在播放的频道，则切回「全部」，保证抽屉能定位到当前播放的台
+        if (drawerOpen && selectedGroup != "全部") {
+            val playingGroupName = channelGroups.getOrNull(playingGroupIndex)
+                ?.let { ChannelGrouper.displayGroupName(it) }
+            if (playingGroupName != selectedGroup) {
+                selectedGroup = "全部"
+            }
+        }
     }
 
     // 选台后 5 秒自动收起频道抽屉；期间再次选台则重新计时
@@ -1044,7 +1052,7 @@ fun VideoPlayerScreen(
             groups = groups,
             selectedGroup = selectedGroup,
             channels = filteredChannels,
-            selectedChannelUrl = channelGroups.getOrNull(currentGroupIndex)?.defaultChannel?.url,
+            selectedChannelUrl = channelGroups.getOrNull(playingGroupIndex)?.defaultChannel?.url,
             nowProgramByChannelUrl = nowProgramByUrl,
             epgData = epgData,
             nowMillis = nowMillis,
