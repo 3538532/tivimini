@@ -301,14 +301,11 @@ fun PlayerDrawer(
         }
 
         if (activeColumn == DrawerColumn.Channels) {
-            repeat(15) {
-                if (activeColumn != DrawerColumn.Channels) {
-                    isFocusRestoring = false
-                    return@LaunchedEffect
-                }
-                if (runCatching { selectedChannelRequester.requestFocus() }.isSuccess) {
-                    break
-                }
+            var attempt = 0
+            while (attempt < 15) {
+                if (activeColumn != DrawerColumn.Channels) break
+                if (runCatching { selectedChannelRequester.requestFocus() }.isSuccess) break
+                attempt += 1
                 delay(30)
             }
         }
