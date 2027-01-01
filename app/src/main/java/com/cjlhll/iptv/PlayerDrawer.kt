@@ -175,7 +175,8 @@ fun PlayerDrawer(
     var autoProgramScrollKey by remember { mutableStateOf<String?>(null) }
     var isFocusRestoring by remember { mutableStateOf(false) }
     var groupChangedFlag by remember { mutableStateOf(false) }
-    var hasInitializedDrawerFocus by remember { mutableStateOf(false) }
+    // 每次打开抽屉时置位，定位到当前播放频道后清除
+    var pendingLocatePlaying by remember { mutableStateOf(false) }
 
     val epgChannelUiCache = remember(epgData) {
         object : LinkedHashMap<String, EpgChannelUiData>(32, 0.75f, true) {
@@ -275,41 +276,44 @@ fun PlayerDrawer(
             pendingFocusToChannels = false
             pendingFocusToPrograms = false
             pendingFocusToDates = false
+            pendingLocatePlaying = false
             return@LaunchedEffect
         }
 
-        if (!hasInitializedDrawerFocus) {
-            hasInitializedDrawerFocus = true
-            val targetUrl = selectedChannelUrl ?: channels.firstOrNull()?.url
-            if (targetUrl != null) {
-                focusedChannelUrl = targetUrl
-                stableFocusedChannelUrl = targetUrl
-                val targetIndex = channelIndexByUrl[targetUrl]
-                if (targetIndex != null && channels.isNotEmpty()) {
-                    val targetScroll = (targetIndex - 2).coerceAtLeast(0)
-                    val visibleIndices = channelListState.layoutInfo.visibleItemsInfo.map { it.index }.toSet()
-                    if (targetIndex !in visibleIndices) {
-                        runCatching { channelListState.scrollToItem(targetScroll) }
-                    }
-                }
-            }
-        }
+        // 每次打开抽屉都重新定位到当前播放的频道（滚动到可见并聚焦）
+        pendingLocatePlaying = true
+    }
 
-        if (channels.isEmpty() || activeColumn != DrawerColumn.Channels) return@LaunchedEffect
+    LaunchedEffect(visible, channels, selectedChannelUrl, pendingLocatePlaying) {
+        if (!visible || !pendingLocatePlaying) return@LaunchedEffect
+        val targetUrl = selectedChannelUrl ?: channels.firstOrNull()?.url ?: return@LaunchedEffect
+        val targetIndex = channelIndexByUrl[targetUrl] ?: return@LaunchedEffect
 
         isFocusRestoring = true
-        repeat(15) {
-            if (activeColumn != DrawerColumn.Channels) {
-                isFocusRestoring = false
-                return@LaunchedEffect
+        focusedChannelUrl = targetUrl
+        stableFocusedChannelUrl = targetUrl
+
+        withFrameNanos { }
+
+        // 让当前台出现在列表上部第三行附近，避免贴边
+        runCatching {
+            channelListState.scrollToItem((targetIndex - 2).coerceAtLeast(0))
+        }
+
+        if (activeColumn == DrawerColumn.Channels) {
+            repeat(15) {
+                if (activeColumn != DrawerColumn.Channels) {
+                    isFocusRestoring = false
+                    return@LaunchedEffect
+                }
+                if (runCatching { selectedChannelRequester.requestFocus() }.isSuccess) {
+                    break
+                }
+                delay(30)
             }
-            if (runCatching { selectedChannelRequester.requestFocus() }.isSuccess) {
-                isFocusRestoring = false
-                return@LaunchedEffect
-            }
-            delay(30)
         }
         isFocusRestoring = false
+        pendingLocatePlaying = false
     }
 
     LaunchedEffect(selectedGroup) {
