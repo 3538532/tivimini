@@ -23,26 +23,26 @@ jobs:
       run: chmod +x gradlew
 
     - name: Run unit tests
-      run: ./gradlew testDebugUnitTest -PAPP_VERSION_NAME="v1.0.35-fix7" -PAPP_VERSION_CODE=100045
+      run: ./gradlew testDebugUnitTest -PAPP_VERSION_NAME="v1.0.35-fix8" -PAPP_VERSION_CODE=100046
 
     - name: Build with Gradle
-      run: ./gradlew assembleRelease -PAPP_VERSION_NAME="v1.0.35-fix7" -PAPP_VERSION_CODE=100045
+      run: ./gradlew assembleRelease -PAPP_VERSION_NAME="v1.0.35-fix8" -PAPP_VERSION_CODE=100046
 
     - name: Rename APK
-      run: cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/TiviMini-v1.0.35-fix7.apk
+      run: cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/TiviMini-v1.0.35-fix8.apk
 
     - name: Upload artifact
       uses: actions/upload-artifact@v4
       with:
-        name: TiviMini-fix7-${{ github.run_number }}
-        path: app/build/outputs/apk/release/TiviMini-v1.0.35-fix7.apk
+        name: TiviMini-fix8-${{ github.run_number }}
+        path: app/build/outputs/apk/release/TiviMini-v1.0.35-fix8.apk
 
     - name: Create Release
       uses: softprops/action-gh-release@v1
       with:
-        tag_name: v1.0.35-fix7-${{ github.run_number }}
-        name: v1.0.35-fix7 (remove startup auto update check)
-        files: app/build/outputs/apk/release/TiviMini-v1.0.35-fix7.apk
+        tag_name: v1.0.35-fix8-${{ github.run_number }}
+        name: v1.0.35-fix8 (drawer locates currently playing channel on open)
+        files: app/build/outputs/apk/release/TiviMini-v1.0.35-fix8.apk
         overwrite_files: true
         generate_release_notes: false
       env:
