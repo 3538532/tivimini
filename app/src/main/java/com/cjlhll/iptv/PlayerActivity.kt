@@ -91,8 +91,6 @@ class PlayerActivity : ComponentActivity() {
     private var isQualityDialogOpen: Boolean = false
     private var setInfoBannerOpen: ((Boolean) -> Unit)? = null
     private var isInfoBannerOpen: Boolean = false
-    // 【测试版】左键切换播放诊断浮层，用于排查 4K 音画不同步
-    private var toggleDiagOverlay: (() -> Unit)? = null
     private var isCatchupPlayback: Boolean = false
     private var onCatchupSeek: ((Long) -> Boolean)? = null
     private var onReturnToLive: (() -> Boolean)? = null
@@ -140,7 +138,6 @@ class PlayerActivity : ComponentActivity() {
                         onQualityDialogOpenChanged = { isQualityDialogOpen = it },
                         setInfoBannerOpenController = { setInfoBannerOpen = it },
                         onInfoBannerOpenChanged = { isInfoBannerOpen = it },
-                        setToggleDiagOverlayController = { toggleDiagOverlay = it },
                         setOnCatchupSeek = { onCatchupSeek = it },
                         setOnReturnToLive = { onReturnToLive = it },
                         onCatchupPlaybackChanged = { isCatchupPlayback = it }
@@ -177,8 +174,6 @@ class PlayerActivity : ComponentActivity() {
                             val step = calculateSeekStep(event.repeatCount)
                             if (onCatchupSeek?.invoke(-step) == true) return true
                         } else {
-                            // 【测试版】直播时左键改为切换播放诊断浮层（原为无操作）
-                            toggleDiagOverlay?.invoke()
                             return true
                         }
                     }
@@ -293,7 +288,6 @@ fun VideoPlayerScreen(
     onQualityDialogOpenChanged: (Boolean) -> Unit,
     setInfoBannerOpenController: (((Boolean) -> Unit)?) -> Unit,
     onInfoBannerOpenChanged: (Boolean) -> Unit,
-    setToggleDiagOverlayController: ((() -> Unit)?) -> Unit,
     setOnCatchupSeek: (((Long) -> Boolean)?) -> Unit,
     setOnReturnToLive: ((() -> Boolean)?) -> Unit,
     onCatchupPlaybackChanged: (Boolean) -> Unit,
@@ -311,13 +305,12 @@ fun VideoPlayerScreen(
     var qualityDialogOpen by remember { mutableStateOf(false) }
     var qualityDialogGroupIndex by remember { mutableIntStateOf(-1) }
     var infoBannerOpen by remember { mutableStateOf(false) }
+    // 选台后抽屉自动关闭：每次选台自增，5 秒后收起频道抽屉
+    var drawerAutoCloseTick by remember { mutableIntStateOf(0) }
     val channelSwitch = rememberChannelSwitchController()
     val playbackErrorEvents = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
     var videoFormat by remember { mutableStateOf<androidx.media3.common.Format?>(null) }
     var textureVideoSize by remember { mutableStateOf(androidx.media3.common.VideoSize.UNKNOWN) }
-    // 【测试版】播放诊断浮层（左键切换）
-    var diagVisible by remember { mutableStateOf(false) }
-    val diagState = remember { mutableStateOf(PlayerDiag()) }
     val scope = rememberCoroutineScope()
     var measuredLatencyByUrl by remember { mutableStateOf<Map<String, Int?>>(emptyMap()) }
     var probingUrls by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -384,16 +377,14 @@ fun VideoPlayerScreen(
         val dataSourceFactory = DefaultDataSource.Factory(context, httpDataSourceFactory)
         val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
 
-        // 4K 直播码率高：原配置 maxBuffer 120s（30Mbps 约 450MB），在 1.8GB 内存盒子上内存/GC 压力大；
-        // 降到 30s（约 110MB），并把重缓冲后的起播门槛从 2s 提到 4s，减少高码率下的反复重缓冲。
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
                 15_000,
-                30_000,
+                120_000,
                 1_000,
-                4_000
+                2_000
             )
-            .setBackBuffer(15_000, true)
+            .setBackBuffer(30_000, true)
             .build()
 
         val renderersFactory = DefaultRenderersFactory(context)
@@ -488,88 +479,11 @@ fun VideoPlayerScreen(
                 }
             }
 
-            // 【测试版】统计诊断信息：解码器、丢帧数、帧相对音频时钟的偏移（负=画面滞后）、音频欠载
-            val diagListener = object : androidx.media3.exoplayer.analytics.AnalyticsListener {
-                override fun onMediaItemTransition(
-                    eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
-                    mediaItem: MediaItem?,
-                    reason: Int
-                ) {
-                    diagState.value = PlayerDiag()
-                }
-
-                override fun onVideoDecoderInitialized(
-                    eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
-                    decoderName: String,
-                    initializedTimestampMs: Long,
-                    initializationDurationMs: Long
-                ) {
-                    val s = diagState.value
-                    diagState.value = s.copy(videoDecoder = decoderName)
-                }
-
-                override fun onAudioDecoderInitialized(
-                    eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
-                    decoderName: String,
-                    initializedTimestampMs: Long,
-                    initializationDurationMs: Long
-                ) {
-                    val s = diagState.value
-                    diagState.value = s.copy(audioDecoder = decoderName)
-                }
-
-                override fun onDroppedVideoFrames(
-                    eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
-                    droppedFrames: Int,
-                    elapsedMs: Long
-                ) {
-                    val s = diagState.value
-                    diagState.value = s.copy(
-                        droppedFrames = s.droppedFrames + droppedFrames,
-                        droppedElapsedMs = s.droppedElapsedMs + elapsedMs
-                    )
-                }
-
-                override fun onVideoFrameProcessingOffset(
-                    eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
-                    totalProcessingOffsetUs: Long,
-                    frameCount: Int
-                ) {
-                    val s = diagState.value
-                    diagState.value = s.copy(
-                        offsetSumUs = s.offsetSumUs + totalProcessingOffsetUs,
-                        offsetFrames = s.offsetFrames + frameCount
-                    )
-                }
-
-                override fun onAudioUnderrun(
-                    eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
-                    bufferSize: Int,
-                    bufferSizeMs: Long,
-                    elapsedSinceLastFeedMs: Long
-                ) {
-                    val s = diagState.value
-                    diagState.value = s.copy(audioUnderruns = s.audioUnderruns + 1)
-                }
-
-                override fun onBandwidthEstimate(
-                    eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
-                    totalLoadTimeMs: Int,
-                    totalBytesLoaded: Long,
-                    bitrateEstimate: Long
-                ) {
-                    val s = diagState.value
-                    diagState.value = s.copy(bandwidthBps = bitrateEstimate)
-                }
-            }
-
             p.addListener(listener)
-            p.addAnalyticsListener(diagListener)
             setScreenOn(p.isPlaying)
             onDispose {
                 setScreenOn(false)
                 p.removeListener(listener)
-                p.removeAnalyticsListener(diagListener)
             }
         } else {
             onDispose { }
@@ -583,23 +497,32 @@ fun VideoPlayerScreen(
     BindChannelSwitchLoading(channelSwitch, player)
 
     DisposableEffect(Unit) {
-        setDrawerOpenController { drawerOpen = it }
+        setDrawerOpenController {
+            if (it) drawerAutoCloseTick = 0
+            drawerOpen = it
+        }
         setFocusToDrawerChannelsController(focusToChannels)
         setSettingsDrawerOpenController { settingsDrawerOpen = it }
         setQualityDialogOpenController { qualityDialogOpen = it }
         setInfoBannerOpenController { infoBannerOpen = it }
-        setToggleDiagOverlayController { diagVisible = !diagVisible }
         onDispose {
             setDrawerOpenController(null)
             setSettingsDrawerOpenController(null)
             setQualityDialogOpenController(null)
             setInfoBannerOpenController(null)
-            setToggleDiagOverlayController(null)
         }
     }
 
     LaunchedEffect(drawerOpen) {
         onDrawerOpenChanged(drawerOpen)
+    }
+
+    // 选台后 5 秒自动收起频道抽屉；期间再次选台则重新计时
+    LaunchedEffect(drawerOpen, drawerAutoCloseTick) {
+        if (drawerOpen && drawerAutoCloseTick > 0) {
+            delay(5000)
+            drawerOpen = false
+        }
     }
 
     LaunchedEffect(drawerActiveColumn) {
@@ -1116,17 +1039,6 @@ fun VideoPlayerScreen(
             }
         }
 
-        // 【测试版】左键切换的播放诊断浮层
-        if (diagVisible) {
-            PlayerDiagOverlay(
-                diag = diagState,
-                player = player,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(20.dp)
-            )
-        }
-
         PlayerDrawer(
             visible = drawerOpen,
             groups = groups,
@@ -1139,6 +1051,7 @@ fun VideoPlayerScreen(
             onSelectGroup = { selectedGroup = it },
             onSelectChannel = { channel ->
                 playChannel(channel)
+                drawerAutoCloseTick += 1
             },
             onPlayProgram = { req ->
                 Log.d("PlayerActivity", "onPlayProgram called with url: ${req.catchupUrl}")
@@ -1187,6 +1100,23 @@ fun VideoPlayerScreen(
                 shouldRefreshEpg.value = true
                 settingsDrawerOpen = false
                 android.widget.Toast.makeText(context, "开始更新EPG...", android.widget.Toast.LENGTH_SHORT).show()
+            },
+            onRefreshPlaylistClick = {
+                settingsDrawerOpen = false
+                val liveSource = Prefs.getLiveSource(context)
+                if (liveSource.isBlank()) {
+                    android.widget.Toast.makeText(context, "请先在源配置中设置直播源", android.widget.Toast.LENGTH_SHORT).show()
+                } else {
+                    android.widget.Toast.makeText(context, "开始更新播放列表...", android.widget.Toast.LENGTH_SHORT).show()
+                    scope.launch {
+                        val ok = BackgroundSourceUpdater.refreshPlaylistUrgent(context)
+                        android.widget.Toast.makeText(
+                            context,
+                            if (ok) "播放列表已更新" else "播放列表更新失败，请检查网络或直播源",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
             },
             qualityMenuEnabled = playingGroup?.variants?.size?.let { it > 1 } == true,
             onQualityMenuClick = {
@@ -1410,52 +1340,6 @@ private fun CatchupProgressBar(
                 text = endText,
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f)
-            )
-        }
-    }
-}
-
-private data class PlayerDiag(
-    val videoDecoder: String = "-",
-    val audioDecoder: String = "-",
-    val droppedFrames: Int = 0,
-    val droppedElapsedMs: Long = 0,
-    val offsetSumUs: Long = 0,
-    val offsetFrames: Int = 0,
-    val audioUnderruns: Int = 0,
-    val bandwidthBps: Long = 0
-)
-
-@Composable
-private fun PlayerDiagOverlay(
-    diag: androidx.compose.runtime.State<PlayerDiag>,
-    player: ExoPlayer?,
-    modifier: Modifier = Modifier
-) {
-    val d = diag.value
-    val v = player?.videoFormat
-    val a = player?.audioFormat
-    val avgOffsetMs = if (d.offsetFrames > 0) (d.offsetSumUs / d.offsetFrames) / 1000.0 else 0.0
-    val bufferedMs = (player?.totalBufferedDuration ?: 0L) / 1000
-    val lines = listOf(
-        "V解码: ${d.videoDecoder}",
-        "A解码: ${d.audioDecoder}",
-        "视频: ${v?.width ?: 0}x${v?.height ?: 0} ${v?.codecs ?: "-"} ${(v?.bitrate ?: 0) / 1000}kbps",
-        "音频: ${a?.codecs ?: "-"} ${(a?.bitrate ?: 0) / 1000}kbps",
-        "帧偏移均值: ${"%.0f".format(avgOffsetMs)}ms (负=画面滞后于声音) 样本=${d.offsetFrames}",
-        "丢帧: ${d.droppedFrames} (统计 ${d.droppedElapsedMs}ms) 音频欠载: ${d.audioUnderruns}",
-        "带宽估计: ${"%.1f".format(d.bandwidthBps / 1_000_000.0)}Mbps 已缓冲: ${bufferedMs}ms"
-    )
-    Column(
-        modifier = modifier
-            .background(ComposeColor.Black.copy(alpha = 0.72f), RoundedCornerShape(8.dp))
-            .padding(horizontal = 14.dp, vertical = 10.dp)
-    ) {
-        lines.forEach { line ->
-            androidx.tv.material3.Text(
-                text = line,
-                style = MaterialTheme.typography.bodySmall,
-                color = ComposeColor.White
             )
         }
     }
