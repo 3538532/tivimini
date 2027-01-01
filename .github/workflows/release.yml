@@ -22,24 +22,27 @@ jobs:
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
 
+    - name: Run unit tests
+      run: ./gradlew testDebugUnitTest -PAPP_VERSION_NAME="v1.0.35-fix6" -PAPP_VERSION_CODE=100044
+
     - name: Build with Gradle
-      run: ./gradlew assembleRelease -PAPP_VERSION_NAME="v1.0.35-fix5" -PAPP_VERSION_CODE=100043
+      run: ./gradlew assembleRelease -PAPP_VERSION_NAME="v1.0.35-fix6" -PAPP_VERSION_CODE=100044
 
     - name: Rename APK
-      run: cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/TiviMini-v1.0.35-fix5.apk
+      run: cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/TiviMini-v1.0.35-fix6.apk
 
     - name: Upload artifact
       uses: actions/upload-artifact@v4
       with:
-        name: TiviMini-fix5-${{ github.run_number }}
-        path: app/build/outputs/apk/release/TiviMini-v1.0.35-fix5.apk
+        name: TiviMini-fix6-${{ github.run_number }}
+        path: app/build/outputs/apk/release/TiviMini-v1.0.35-fix6.apk
 
     - name: Create Release
       uses: softprops/action-gh-release@v1
       with:
-        tag_name: v1.0.35-fix5-${{ github.run_number }}
-        name: v1.0.35-fix5 (7.1.2 clean build - drawer auto-close 5s + playlist refresh)
-        files: app/build/outputs/apk/release/TiviMini-v1.0.35-fix5.apk
+        tag_name: v1.0.35-fix6-${{ github.run_number }}
+        name: v1.0.35-fix6 (group-scoped channel merge + M3U group order + unit tests)
+        files: app/build/outputs/apk/release/TiviMini-v1.0.35-fix6.apk
         overwrite_files: true
         generate_release_notes: false
       env:
