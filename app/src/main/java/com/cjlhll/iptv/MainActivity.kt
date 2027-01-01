@@ -40,7 +40,6 @@ import androidx.compose.ui.unit.dp
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.util.Log
 import android.view.KeyEvent
 import android.widget.Toast
 import androidx.compose.material3.AlertDialog
@@ -127,28 +126,8 @@ fun MainScreen() {
     var isLiveSourceEditing by remember { mutableStateOf(false) }
     var isEpgSourceEditing by remember { mutableStateOf(false) }
 
-    var updateInfo by remember { mutableStateOf<UpdateChecker.UpdateInfo?>(null) }
-    var showUpdateDialog by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        Log.d("MainActivity", "Starting update check...")
-        val info = UpdateChecker.checkUpdate(context)
-        Log.d("MainActivity", "Update check result: $info")
-        if (info != null && info.hasUpdate) {
-            Log.d("MainActivity", "Showing update dialog")
-            updateInfo = info
-            showUpdateDialog = true
-        } else {
-            Log.d("MainActivity", "No update available or check failed")
-        }
-    }
-
-    if (showUpdateDialog && updateInfo != null) {
-        UpdateDialog(
-            updateInfo = updateInfo!!,
-            onDismiss = { showUpdateDialog = false }
-        )
-    }
+    // 启动时不再自动检查更新（原 LaunchedEffect 会请求上游 Releases 并弹更新对话框）；
+    // 需要时可在播放页 设置 → 检查更新 手动触发。
 
     fun loadAndPlay(url: String, save: Boolean) {
         if (url.isBlank()) {
