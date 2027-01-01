@@ -421,6 +421,87 @@ class ChannelGrouperTest {
         assertEquals(null, M3uParser.parseResponseTimeMs(""))
     }
 
+    @Test
+    fun sameNormalizedKeyInDifferentGroupsDoesNotMerge() {
+        val channels = listOf(
+            Channel(title = "北京卫视", url = "http://a/bj.m3u8", group = "各省卫视HD", tvgName = "北京卫视"),
+            Channel(title = "北京卫视", url = "http://b/bj-backup.m3u8", group = "各省卫视HD", tvgName = "北京卫视"),
+            Channel(title = "北京卫视4K", url = "http://c/bj4k.m3u8", group = "各省卫视4K", tvgName = "北京卫视4K"),
+        )
+
+        val groups = ChannelGrouper.group(channels)
+
+        assertEquals(2, groups.size)
+        assertEquals("北京卫视", groups[0].displayTitle)
+        assertEquals("各省卫视HD", groups[0].group)
+        assertEquals(2, groups[0].variants.size)
+        assertEquals("北京卫视4K", groups[1].displayTitle)
+        assertEquals("各省卫视4K", groups[1].group)
+        assertEquals(1, groups[1].variants.size)
+    }
+
+    @Test
+    fun groupScopedMergeKeepsAllThreeGroupsAndM3uOrder() {
+        val cctv = (1..16).map { n ->
+            Channel(
+                title = "CCTV-$n",
+                url = "http://live/cctv$n.m3u8",
+                group = "央视频道",
+                tvgName = "CCTV$n",
+            )
+        } + listOf(
+            Channel(title = "CCTV-5+", url = "http://live/cctv5p.m3u8", group = "央视频道", tvgName = "CCTV5+"),
+            Channel(title = "CCTV-17", url = "http://live/cctv17.m3u8", group = "央视频道", tvgName = "CCTV17"),
+        )
+
+        val hdNames = listOf(
+            "北京卫视", "天津卫视", "河北卫视", "山西卫视", "内蒙古卫视", "辽宁卫视", "吉林卫视",
+            "黑龙江卫视", "东方卫视", "江苏卫视", "浙江卫视", "安徽卫视", "东南卫视", "四川卫视",
+        )
+        val hd = hdNames.map { name ->
+            Channel(
+                title = name,
+                url = "http://live/hd/${name}.m3u8",
+                group = "各省卫视HD",
+                tvgName = name,
+            )
+        }
+
+        val moreNames = listOf(
+            "山东卫视", "河南卫视", "湖北卫视", "湖南卫视", "广东卫视",
+            "广西卫视", "海南卫视", "重庆卫视", "贵州卫视", "云南卫视", "陕西卫视",
+        )
+        val fourK = (hdNames + moreNames).map { name ->
+            Channel(
+                title = "${name}4K",
+                url = "http://live/4k/${name}.m3u8",
+                group = "各省卫视4K",
+                tvgName = "${name}4K",
+            )
+        }
+
+        val all = cctv + hd + fourK
+        assertEquals(57, all.size)
+
+        val groups = ChannelGrouper.group(all)
+
+        assertEquals(57, groups.size)
+        assertEquals(18, groups.count { it.group == "央视频道" })
+        assertEquals(14, groups.count { it.group == "各省卫视HD" })
+        assertEquals(25, groups.count { it.group == "各省卫视4K" })
+        assertTrue(groups.all { it.variants.size == 1 })
+
+        val bjHd = groups.first { it.group == "各省卫视HD" && it.displayTitle == "北京卫视" }
+        val bj4k = groups.first { it.group == "各省卫视4K" && it.displayTitle == "北京卫视4K" }
+        assertEquals("http://live/hd/北京卫视.m3u8", bjHd.defaultChannel.url)
+        assertEquals("http://live/4k/北京卫视.m3u8", bj4k.defaultChannel.url)
+
+        assertEquals(
+            listOf("全部", "央视频道", "各省卫视HD", "各省卫视4K"),
+            ChannelGrouper.sortedDrawerGroups(groups),
+        )
+    }
+
     private fun cctv2(title: String, url: String): Channel {
         return Channel(
             title = title,
