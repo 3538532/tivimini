@@ -41,6 +41,7 @@ fun SettingsDrawer(
     visible: Boolean,
     onSourceConfigClick: () -> Unit,
     onEpgSettingsClick: () -> Unit,
+    onRefreshPlaylistClick: () -> Unit,
     qualityMenuEnabled: Boolean = false,
     onQualityMenuClick: () -> Unit = {},
     onCheckUpdateClick: () -> Unit,
@@ -52,6 +53,7 @@ fun SettingsDrawer(
     val shape = RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp)
 
     val sourceConfigRequester = remember { FocusRequester() }
+    val refreshPlaylistRequester = remember { FocusRequester() }
     val epgSettingsRequester = remember { FocusRequester() }
     val qualityMenuRequester = remember { FocusRequester() }
     val checkUpdateRequester = remember { FocusRequester() }
@@ -103,6 +105,14 @@ fun SettingsDrawer(
                         text = "源配置",
                         focusRequester = sourceConfigRequester,
                         onClick = onSourceConfigClick
+                    )
+
+                    Spacer(modifier = Modifier.padding(8.dp))
+
+                    SettingsItem(
+                        text = "更新播放列表",
+                        focusRequester = refreshPlaylistRequester,
+                        onClick = onRefreshPlaylistClick
                     )
 
                     Spacer(modifier = Modifier.padding(8.dp))
